@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Tab — Ollama / LM Studio / Gemini Flash</title>
+<style>
+:root{--bg:#f6f7f9;--panel:#fff;--ink:#1b1f24;--mute:#6a7380;--line:#dde1e7;--accent:#0f6b5c;--accent-ink:#fff;--user:#e4f1ee;--err:#b3261e;--warn:#8a5a00}
+@media (prefers-color-scheme:dark){:root{--bg:#14171b;--panel:#1c2026;--ink:#e8ebef;--mute:#98a1ad;--line:#2d333b;--accent:#3fb59f;--accent-ink:#06201b;--user:#1f3a35;--err:#ff8a80;--warn:#f2c26b}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.7 "Segoe UI",Tahoma,"Noto Naskh Arabic",system-ui,sans-serif;display:flex;flex-direction:column}
+header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px;background:var(--panel);border-bottom:1px solid var(--line)}
+header h1{font-size:16px;margin:0 0 0 10px;font-weight:700}
+select,input,textarea,button{font:inherit;color:inherit}
+select,input{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 10px;min-width:0}
+button{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+#status{margin-inline-start:auto;font-size:13px;color:var(--mute);display:flex;align-items:center;gap:6px}
+#dot{width:9px;height:9px;border-radius:50%;background:var(--mute)}
+#dot.ok{background:#2fa56a}#dot.bad{background:var(--err)}
+#settings{display:none;padding:10px 14px;background:var(--panel);border-bottom:1px solid var(--line);gap:10px;flex-wrap:wrap;align-items:center}
+#settings.open{display:flex}
+#settings label{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--mute)}
+#settings input{direction:ltr;width:260px}
+#settings input.short{width:90px}
+main{flex:1;overflow:auto;padding:16px 14px}
+.wrap{max-width:820px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+.msg{padding:10px 14px;border-radius:12px;white-space:pre-wrap;word-break:break-word;border:1px solid var(--line);background:var(--panel)}
+.msg.user{background:var(--user);border-color:transparent;align-self:flex-start;max-width:90%}
+.msg .meta{display:block;margin-top:6px;font-size:12px;color:var(--mute);direction:ltr;text-align:left}
+.msg.err{border-color:var(--err);color:var(--err)}
+.msg pre{direction:ltr;text-align:left;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;overflow:auto;margin:8px 0;white-space:pre}
+.msg code{direction:ltr;unicode-bidi:isolate}
+.help{border:1px dashed var(--warn);color:var(--ink);background:var(--panel);border-radius:12px;padding:12px 16px;font-size:14px}
+.help h3{margin:0 0 6px;font-size:14px;color:var(--warn)}
+.help code{background:var(--bg);padding:1px 6px;border-radius:5px;direction:ltr;unicode-bidi:isolate;display:inline-block}
+.help ol{margin:6px 0 0;padding-inline-start:22px}
+footer{padding:10px 14px;background:var(--panel);border-top:1px solid var(--line)}
+footer .row{max-width:820px;margin:0 auto;display:flex;gap:8px;align-items:flex-end}
+textarea{flex:1;resize:none;max-height:180px;min-height:44px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.empty{color:var(--mute);text-align:center;margin-top:12vh}
+@media (prefers-reduced-motion:no-preference){.cursor::after{content:"▍";animation:b 1s steps(2) infinite}@keyframes b{50%{opacity:0}}}
+</style>
+</head>
+<body>
+<header>
+  <h1>AI Tab</h1>
+  <select id="provider" aria-label="المزوّد">
+    <option value="ollama">Ollama</option>
+    <option value="lmstudio">LM Studio</option>
+    <option value="gemini">Gemini Flash</option>
+  </select>
+  <select id="model" aria-label="النموذج" style="max-width:260px"></select>
+  <button id="refresh" title="تحديث قائمة النماذج">تحديث النماذج</button>
+  <button id="gear">الإعدادات</button>
+  <button id="clear">محادثة جديدة</button>
+  <div id="status"><span id="dot"></span><span id="stext">غير متصل</span></div>
+</header>
+
+<section id="settings">
+  <label>عنوان Ollama <input id="ollamaUrl" value="http://127.0.0.1:11434"></label>
+  <label>عنوان LM Studio <input id="lmUrl" value="http://127.0.0.1:1234"></label>
+  <label>مفتاح Gemini <input id="gKey" type="password" placeholder="AIza..."></label>
+  <label>اسم نموذج Gemini <input id="gModel" value="gemini-2.5-flash"></label>
+  <label>حجم السياق (Ollama) <input id="numCtx" class="short" type="number" value="4096" min="512" step="512"></label>
+  <label>إبقاء النموذج في الذاكرة <input id="keep" class="short" value="30m"></label>
+  <label>System prompt <input id="sys" style="width:300px" placeholder="اختياري" dir="auto"></label>
+</section>
+
+<main id="main"><div class="wrap" id="chat"></div></main>
+
+<footer>
+  <div class="row">
+    <textarea id="input" rows="1" placeholder="اكتب رسالتك… (Enter للإرسال، Shift+Enter لسطر جديد)" dir="auto"></textarea>
+    <button id="stop" style="display:none">إيقاف</button>
+    <button id="send" class="primary">إرسال</button>
+  </div>
+</footer>
+
+<script>
+(function(){
+const $ = id => document.getElementById(id);
+const store = {
+  get(k,d){try{const v=localStorage.getItem('aitab.'+k);return v===null?d:v}catch(e){return d}},
+  set(k,v){try{localStorage.setItem('aitab.'+k,v)}catch(e){}}
+};
+const F = ['provider','ollamaUrl','lmUrl','gKey','gModel','numCtx','keep','sys'];
+F.forEach(id=>{const v=store.get(id,null);if(v!==null)$(id).value=v;$(id).addEventListener('change',()=>{store.set(id,$(id).value);if(id!=='sys'&&id!=='numCtx'&&id!=='keep')loadModels()})});
+
+let history=[], ctrl=null, busy=false;
+const chat=$('chat'), main=$('main');
+const base = u => u.trim().replace(/\/+$/,'').replace(/\/v1$/,'');
+const GEMINI_DEFAULTS=['gemini-2.5-flash','gemini-2.5-flash-lite','gemini-2.0-flash'];
+
+function setStatus(ok,text){$('dot').className=ok===true?'ok':ok===false?'bad':'';$('stext').textContent=text}
+function scroll(){main.scrollTop=main.scrollHeight}
+function el(cls,text){const d=document.createElement('div');d.className=cls;if(text!=null)d.textContent=text;chat.appendChild(d);return d}
+
+function helpFor(p,err){
+  const d=el('help');
+  const h=document.createElement('h3');h.textContent='تعذّر الاتصال بـ '+({ollama:'Ollama',lmstudio:'LM Studio',gemini:'Gemini'}[p]);d.appendChild(h);
+  const ol=document.createElement('ol');
+  const items = p==='ollama' ? [
+    ['تأكد أن Ollama يعمل: افتح ','http://127.0.0.1:11434',' في المتصفح، لازم تشوف "Ollama is running".'],
+    ['اسمح للصفحة بالاتصال. في Windows PowerShell:  ','setx OLLAMA_ORIGINS "*"',' ثم أغلق Ollama من شريط المهام وشغّله من جديد. (في Mac: launchctl setenv OLLAMA_ORIGINS "*")'],
+    ['لو الصفحة مفتوحة من ملف على جهازك، المتصفح يرسل Origin اسمه null، والإعداد بالنجمة يغطيه.'],
+    ['لو عندك نموذج مش ظاهر: شغّل في الطرفية ','ollama pull llama3.2:3b',' وضغط "تحديث النماذج".']
+  ] : p==='lmstudio' ? [
+    ['في LM Studio افتح تبويب Developer وشغّل Start Server (المنفذ الافتراضي 1234).'],
+    ['فعّل خيار ','Enable CORS',' في إعدادات السيرفر، ثم أعد تشغيله.'],
+    ['حمّل نموذجاً داخل LM Studio (Load Model) قبل الإرسال، وإلا يرجع قائمة فاضية.']
+  ] : [
+    ['ضع مفتاح API من Google AI Studio في الإعدادات.'],
+    ['تأكد أن اسم النموذج صحيح، مثل ','gemini-2.5-flash','.']
+  ];
+  items.forEach(parts=>{
+    const li=document.createElement('li');
+    parts.forEach((s,i)=>{if(i%2===1){const c=document.createElement('code');c.textContent=s;li.appendChild(c)}else li.appendChild(document.createTextNode(s))});
+    ol.appendChild(li)});
+  d.appendChild(ol);
+  if(err){const s=document.createElement('div');s.style.cssText='margin-top:8px;color:var(--mute);direction:ltr;text-align:left;font-size:12px';s.textContent=String(err);d.appendChild(s)}
+  scroll();
+}
+
+async function fetchT(url,opt,ms){
+  const c=new AbortController();const t=setTimeout(()=>c.abort(),ms||4000);
+  try{return await fetch(url,Object.assign({signal:c.signal},opt))}finally{clearTimeout(t)}
+}
+
+async function loadModels(){
+  const p=$('provider').value, sel=$('model');
+  sel.innerHTML='';setStatus(null,'جاري البحث…');
+  let names=[];
+  try{
+    if(p==='ollama'){
+      const r=await fetchT(base($('ollamaUrl').value)+'/api/tags');
+      if(!r.ok)throw new Error('HTTP '+r.status);
+      names=((await r.json()).models||[]).map(m=>m.name);
+    }else if(p==='lmstudio'){
+      const r=await fetchT(base($('lmUrl').value)+'/v1/models');
+      if(!r.ok)throw new Error('HTTP '+r.status);
+      names=((await r.json()).data||[]).map(m=>m.id);
+    }else{
+      names=[$('gModel').value].concat(GEMINI_DEFAULTS).filter((v,i,a)=>v&&a.indexOf(v)===i);
+    }
+  }catch(e){
+    setStatus(false,'غير متصل');
+    if(!sel.dataset.shown||sel.dataset.shown!==p){/* show help once per provider switch */}
+    helpFor(p,e&&e.message);
+    return;
+  }
+  names.forEach(n=>{const o=document.createElement('option');o.value=o.textContent=n;sel.appendChild(o)});
+  const saved=store.get('model.'+p,'');if(saved&&names.includes(saved))sel.value=saved;
+  if(!names.length){setStatus(true,'متصل — لا توجد نماذج');el('help','متصل بالخادم لكن لا يوجد نموذج محمّل. '+(p==='ollama'?'نفّذ: ollama pull llama3.2:3b':'حمّل نموذجاً داخل LM Studio.'))}
+  else setStatus(true,p==='gemini'?'جاهز':'متصل — '+names.length+' نموذج');
+}
+$('model').addEventListener('change',()=>store.set('model.'+$('provider').value,$('model').value));
+$('refresh').onclick=loadModels;
+$('gear').onclick=()=>$('settings').classList.toggle('open');
+$('clear').onclick=()=>{if(ctrl)ctrl.abort();history=[];chat.innerHTML='';empty()};
+function empty(){if(!history.length&&!chat.children.length){const e=el('empty','اختر مزوّداً ونموذجاً ثم ابدأ الكتابة.')}}
+
+/* ---------- streaming ---------- */
+async function* lines(resp){
+  const rd=resp.body.getReader(),dec=new TextDecoder();let buf='';
+  while(true){const {done,value}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});
+    let i;while((i=buf.indexOf('\n'))>=0){const l=buf.slice(0,i).trim();buf=buf.slice(i+1);if(l)yield l}}
+  if(buf.trim())yield buf.trim();
+}
+function msgs(){const s=$('sys').value.trim();return (s?[{role:'system',content:s}]:[]).concat(history)}
+
+async function* streamOllama(model,signal){
+  const r=await fetch(base($('ollamaUrl').value)+'/api/chat',{method:'POST',signal,headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({model,messages:msgs(),stream:true,keep_alive:$('keep').value||'30m',options:{num_ctx:+$('numCtx').value||4096}})});
+  if(!r.ok)throw new Error('Ollama '+r.status+': '+(await r.text()).slice(0,300));
+  for await(const l of lines(r)){const j=JSON.parse(l);if(j.error)throw new Error(j.error);
+    if(j.message&&j.message.content)yield {t:j.message.content};
+    if(j.done)yield {stats:{n:j.eval_count,ns:j.eval_duration}}}
+}
+async function* streamOpenAI(model,signal){
+  const r=await fetch(base($('lmUrl').value)+'/v1/chat/completions',{method:'POST',signal,headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({model,messages:msgs(),stream:true})});
+  if(!r.ok)throw new Error('LM Studio '+r.status+': '+(await r.text()).slice(0,300));
+  for await(const l of lines(r)){if(!l.startsWith('data:'))continue;const d=l.slice(5).trim();if(d==='[DONE]')return;
+    const j=JSON.parse(d);const c=j.choices&&j.choices[0]&&j.choices[0].delta&&j.choices[0].delta.content;if(c)yield {t:c}}
+}
+async function* streamGemini(model,signal){
+  const key=$('gKey').value.trim();if(!key)throw new Error('أدخل مفتاح Gemini في الإعدادات.');
+  const s=$('sys').value.trim();
+  const body={contents:history.map(m=>({role:m.role==='assistant'?'model':'user',parts:[{text:m.content}]}))};
+  if(s)body.systemInstruction={parts:[{text:s}]};
+  const url=(window.__GEMINI_BASE||'https://generativelanguage.googleapis.com')+'/v1beta/models/'+encodeURIComponent(model)+':streamGenerateContent?alt=sse';
+  const r=await fetch(url,{method:'POST',signal,headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify(body)});
+  if(!r.ok)throw new Error('Gemini '+r.status+': '+(await r.text()).slice(0,300));
+  for await(const l of lines(r)){if(!l.startsWith('data:'))continue;const j=JSON.parse(l.slice(5));
+    const parts=j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts||[];
+    for(const p of parts)if(p.text)yield {t:p.text}}
+}
+
+/* ---------- render (safe: textContent only, fenced code to <pre>) ---------- */
+function render(node,text){
+  node.textContent='';
+  text.split(/```/).forEach((seg,i)=>{
+    if(i%2===1){const pre=document.createElement('pre');pre.textContent=seg.replace(/^[^\n]*\n/,'');node.appendChild(pre)}
+    else if(seg)node.appendChild(document.createTextNode(seg));
+  });
+}
+
+async function send(){
+  const text=$('input').value.trim();if(!text||busy)return;
+  const prov=$('provider').value, model=$('model').value||(prov==='gemini'?$('gModel').value:'');
+  if(!model){el('msg err','لا يوجد نموذج محدد. اضغط "تحديث النماذج".');return}
+  const e=chat.querySelector('.empty');if(e)e.remove();
+  history.push({role:'user',content:text});el('msg user',text);$('input').value='';$('input').style.height='';
+  const out=el('msg cursor','');scroll();
+  busy=true;$('send').disabled=true;$('stop').style.display='';
+  ctrl=new AbortController();let full='',t0=performance.now(),tFirst=0,chunks=0,stats=null;
+  try{
+    const gen=prov==='ollama'?streamOllama:prov==='lmstudio'?streamOpenAI:streamGemini;
+    for await(const x of gen(model,ctrl.signal)){
+      if(x.stats){stats=x.stats;continue}
+      if(!tFirst)tFirst=performance.now();chunks++;full+=x.t;render(out,full);scroll();
+    }
+    history.push({role:'assistant',content:full});
+  }catch(err){
+    if(err.name==='AbortError'){if(full)history.push({role:'assistant',content:full});}
+    else{
+      history.pop();out.classList.add('err');
+      const isNet=err instanceof TypeError;
+      out.textContent=(isNet?'تعذّر الوصول للخادم. غالباً CORS أو الخادم متوقف.\n':'')+err.message;
+      if(isNet)helpFor(prov,err.message);
+    }
+  }
+  out.classList.remove('cursor');
+  if(full){
+    const dt=(performance.now()-(tFirst||t0))/1000;
+    const n=stats&&stats.n?stats.n:chunks;
+    const tps=stats&&stats.ns?(stats.n/(stats.ns/1e9)):(dt>0?n/dt:0);
+    const m=document.createElement('span');m.className='meta';
+    m.textContent='أول رد: '+(((tFirst||performance.now())-t0)/1000).toFixed(1)+'s  |  '+tps.toFixed(1)+' tok/s';
+    out.appendChild(m);
+  }
+  busy=false;ctrl=null;$('send').disabled=false;$('stop').style.display='none';$('input').focus();
+}
+$('send').onclick=send;
+$('stop').onclick=()=>ctrl&&ctrl.abort();
+$('input').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}});
+$('input').addEventListener('input',function(){this.style.height='auto';this.style.height=Math.min(this.scrollHeight,180)+'px'});
+$('provider').addEventListener('change',()=>{store.set('provider',$('provider').value);loadModels()});
+
+empty();loadModels();
+})();
+</script>
+</body>
+</html>
