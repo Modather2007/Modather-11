@@ -2549,9 +2549,47 @@ const PL_ALIAS={abs:'abs',arm:'arm',arms:'arm',back:'back',bench:'bench',leg:'le
 const plName=k=>(PL_CATS.find(x=>x[0]===k)||[k,k])[1];
 const plOk=d=>typeof d==='string'&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(d);
 const plPretty=n=>{const t=String(n||'').replace(/[-_]+/g,' ').replace(/\s+/g,' ').trim();return t?t.charAt(0).toUpperCase()+t.slice(1):''};
-/* an old accounts function answers "Bad request" to actions it does not know: say what to do instead */
-const PL_OLD='The accounts function in Supabase is still the old version. Deploy the new accounts-function.ts (its code must contain plib_meta), then try again.';
-async function plCall(b){try{return await accCall(b,1)}catch(e){throw e==='Bad request'?PL_OLD:e}}
+/* The library is read and written straight through the database (table pic_lib, rules in pic-lib.sql): everyone signed in can read, only the admin account can write. */
+async function plRest(qs,opt){
+  let r;
+  try{r=await sbFetch(SB_URL+'/rest/v1/pic_lib'+qs,opt)}catch(e){throw navigator.onLine===false?'No internet connection.':'Could not reach the server.'}
+  if(!r.ok){
+    const j=await r.json().catch(()=>({}));
+    if(r.status===404||j.code==='PGRST205'||j.code==='42P01')throw 'The picture table is missing. Run pic-lib.sql once in Supabase, SQL Editor, then try again.';
+    if(r.status===401||r.status===403||j.code==='42501')throw 'Only the admin account can change the pictures.';
+    throw String(j.message||j.hint||('The server answered '+r.status));
+  }
+  return r;
+}
+async function plCall(b){
+  const a=b.action;
+  if(a==='plib_meta'){
+    const cats={};
+    await Promise.all(PL_CATS.map(async([c])=>{
+      const r=await plRest('?select=updated_at&cat=eq.'+c+'&order=updated_at.desc&limit=1',{headers:{Prefer:'count=exact'}});
+      const rows=await r.json(),m=/\/(\d+)$/.exec(r.headers.get('Content-Range')||''),n=m?+m[1]:rows.length;
+      cats[c]={n,v:n+':'+((rows[0]&&rows[0].updated_at)||'')};
+    }));
+    return{cats};
+  }
+  if(a==='plib_get'){
+    const from=Math.max(0,b.from|0),P=40;
+    const rows=await(await plRest('?select=id,name,d&cat=eq.'+encodeURIComponent(b.cat)+'&order=name.asc,id.asc&limit='+P+'&offset='+from)).json();
+    return{items:rows.map(x=>({id:x.id,n:x.name,d:x.d})),next:rows.length===P?from+P:null};
+  }
+  if(a==='plib_put'){
+    const now=new Date().toISOString();
+    await plRest('?on_conflict=id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(b.items.map(x=>({id:x.id,cat:b.cat,name:String(x.n||'').slice(0,120),d:x.d,updated_at:now})))});
+    return{ok:1};
+  }
+  if(a==='plib_ren'){await plRest('?id=eq.'+encodeURIComponent(b.id),{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({name:String(b.name||'').slice(0,120),updated_at:new Date().toISOString()})});return{ok:1}}
+  if(a==='plib_del'){
+    if(b.ids&&b.ids.length)await plRest('?id=in.('+b.ids.map(encodeURIComponent).join(',')+')',{method:'DELETE',headers:{Prefer:'return=minimal'}});
+    else await plRest('?cat=eq.'+encodeURIComponent(b.cat),{method:'DELETE',headers:{Prefer:'return=minimal'}});
+    return{ok:1};
+  }
+  throw 'Unknown action';
+}
 const PLM={};let plMetaP=null,plMetaT=0,plSel='bench',plStat='';
 function plMeta(fresh){
   if(!fresh&&plMetaP&&Date.now()-plMetaT<20000)return plMetaP;
