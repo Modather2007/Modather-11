@@ -9,5 +9,5 @@ jobs:
     steps:
       - run: |
           curl -s --fail -o /dev/null -w "%{http_code}\n" \
-            "https://wnjkehbobdxsmebhxeaz.supabase.co/rest/v1/hub?select=id&limit=1" \
-            -H "apikey: ${{ secrets.SUPABASE_ANON_KEY }}"ASE_ANON_KEY }}"
+            "https://wnjkehbobdxsmebhxeaz.supabase.co/rest/v1/login_bg?select=*&limit=1" \
+            -H "apikey: ${{ secrets.SUPABASE_ANON_KEY }}"
