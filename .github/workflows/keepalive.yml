@@ -8,6 +8,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          curl -s -o /dev/null -w "%{http_code}\n" \
-            "https://wnjkehbobdxsmebhxeaz.supabase.co/rest/v1/" \
-            -H "apikey: ${{ secrets.SUPABASE_ANON_KEY }}"
+          curl -s --fail -o /dev/null -w "%{http_code}\n" \
+            "https://wnjkehbobdxsmebhxeaz.supabase.co/rest/v1/hub?select=id&limit=1" \
+            -H "apikey: ${{ secrets.SUPABASE_ANON_KEY }}"ASE_ANON_KEY }}"
