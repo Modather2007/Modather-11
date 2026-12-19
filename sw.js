@@ -1,4 +1,4 @@
-const V='modather-v140';
+const V='modather-v127';
 const KEEP='modather-keep'; /* fonts and site icons: kept across updates so they work offline */
 const ICONS=['icon-192.png','icon-512.png','icon-maskable-512.png','apple-touch-icon.png','favicon-64.png'];
 const TRFILES=['translate.js','layout.js','pdfwriter.js','zipwriter.js','smart.js','worker.js','tts-worker.js','supertonic-worker.js']; /* the Translate tab */
